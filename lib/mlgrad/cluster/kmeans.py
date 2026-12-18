@@ -41,7 +41,7 @@ class KMeansBase:
         """Evaluate array (N x q) with square distances from the points to the cluster centers.
         """
         c = self.c
-        DD = np.empty((self.q, len(X)), "d")
+        DD = np.empty((self.q, len(X)))
         path, _ = einsum_path("ni,ni->n", X, X, optimize='optimal')
         for j in range(self.q):
             Xj = X - c[j]
@@ -54,20 +54,21 @@ class KMeansBase:
         return ds
     #
     def eval_qval(self, X):
-        DD = self._eval_dists(X)
-        return sqrt(D.mean())
+        ds = self.eval_dists(X)
+        return sqrt(ds.mean())
     #
     def find_clusters(self, X):
         DD = self._eval_dists(X)
-
         D = DD.min(axis=0)
+
         II = arange(len(X))
-        Is = []
-        for j in range(self.q):
-            Ij = II[DD[j] == D]
-            # if Ij.size == 0:
-            #     raise TypeError("empty cluster")
-            Is.append(Ij)
+        Is = [II[DD[j] == D] for j in range(self.q)]
+        # Is = []
+        # for j in range(self.q):
+        #     Ij = II[DD[j] == D]
+        #     # if Ij.size == 0:
+        #     #     raise TypeError("empty cluster")
+        #     Is.append(Ij)
         return Is
     #
 
@@ -78,16 +79,58 @@ class KMeans(KMeansBase):
         self.n_iter = n_iter
         self.tol = tol
         self.verbose = verbose
-        self.S1 = None
     #
     def find_locations(self, X, Is):
         mean = np.mean
-        c = np.empty((self.q, X.shape[1]), 'd')
+        # c = np.empty((self.q, X.shape[1]), 'd')
         for j in range(self.q):
             Ij = Is[j]
             Xj = X[Ij]
-            c[j,:] = Xj.mean(axis=0)
-        return c
+            self.c[j,:] = Xj.mean(axis=0)
+        return self.c
+    #
+    def stop_condition(self, c, c_prev):
+        dc = np.abs(c - c_prev)
+        dmax2 = max((dc * dc).sum(axis=1))
+        dmax = sqrt(dmax2)
+        # print(dmax)
+        self.qvals.append(dmax)
+        if dmax < self.tol:
+            return True
+
+        return False
+    #
+    def fit(self, X):
+        self.c = self.initial_locations(X)
+        self.qvals = []
+        for K in range(self.n_iter):
+            c_prev = self.c.copy()
+            Is = self.find_clusters(X)
+            self.c = self.find_locations(X, Is)
+            if self.stop_condition(self.c, c_prev):
+                break
+        self.K = K + 1
+
+class WKMeans(KMeansBase):
+    #
+    def __init__(self, q, weights, tol=1.0e-6, n_iter=100, verbose=False):
+        self.q = q
+        self.weights = weights
+        self.n_iter = n_iter
+        self.tol = tol
+        self.verbose = verbose
+    #
+    def eval_qval(self, X):
+        ds = self.eval_dists(X)
+        return sqrt(np.average(ds, weights=self.weights))
+    #
+    def find_locations(self, X, Is):
+        n = X.shape[1]
+        self.c = np.empty((self.q, n))
+        for j in range(self.q):
+            Ij = Is[j]
+            self.c[j,:] = np.average(X[Ij], axis=0, weights=self.weights[Ij])
+        return self.c
     #
     def stop_condition(self, c, c_prev):
         dc = np.abs(c - c_prev)
@@ -104,12 +147,11 @@ class KMeans(KMeansBase):
     def fit(self, X):
         self.c = self.initial_locations(X)
         self.qvals = []
-        self.qvals = []
         for K in range(self.n_iter):
             c_prev = self.c.copy()
-            self.Is = self.find_clusters(X)
-            self.c = self.find_locations(X, self.Is)
-            if self.stop_condition(self.c, c_prev):
+            Is = self.find_clusters(X)
+            c = self.find_locations(X, Is)
+            if self.stop_condition(c, c_prev):
                 break
         self.K = K + 1
 
@@ -121,19 +163,18 @@ class RKMeans(KMeansBase):
         self.n_iter_c = n_iter_c
         self.tol = tol
         if avrfunc is None:
-            self.avrfunc = aggfuncs.ArithMean()
+            self.avrfunc = ArithMean()
         else:
             self.avrfunc = avrfunc
         self.verbose = verbose
-        self.S1 = None
     #
     def find_locations(self, X, Is, G):
         n = X.shape[1]
-        c = np.zeros((self.q, n), 'd')
+        c = np.zeros((self.q, n))
         for j in range(self.q):
             Ij = Is[j]
             Gj = G[Ij]
-            c[j,:] = X[Ij].T @ Gj / Gj.sum()
+            c[j,:] = np.average(X[Ij], weights=Gj, axis=0)
         return c
     #
     def stop_condition(self, qval, qval_prev):
@@ -157,21 +198,23 @@ class RKMeans(KMeansBase):
         self.ds = self.eval_dists(X)
         dd = self.avrfunc.evaluate(self.ds)
         qval = self.qval_min = np.sqrt(dd)
-        self.qval_min_prev = self.qval_min
+        # self.qval_min_prev = self.qval_min
         for K in range(self.n_iter_c):
             qval_prev = qval
             self.avrfunc.evaluate(self.ds)
             G = self.avrfunc.gradient(self.ds)
-            self.Is = self.find_clusters(X)
-            self.c = self.find_locations(X, self.Is, G)
+
+            wkm = WKMeans(2, G)
+            wkm.fit(X)
+            self.c = wkm.c
 
             self.ds = self.eval_dists(X)
             dd = self.avrfunc.evaluate(self.ds)
             qval = np.sqrt(dd)
             self.qvals.append(qval)
 
-            if qval <= self.qval_min:
-                self.qval_min_prev = self.qval_min
+            if qval < self.qval_min:
+                # self.qval_min_prev = self.qval_min
                 self.qval_min = qval
                 self.c_min = self.c.copy()
 

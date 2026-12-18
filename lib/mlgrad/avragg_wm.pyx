@@ -24,7 +24,7 @@ cdef class WMAverage(Average):
         self.u = S / N
 
         # self.u_min = self.u
-        self.K = self.avr.K
+        # self.K = self.avr.K
         self.evaluated = 1
         return self.u
     #
@@ -32,7 +32,7 @@ cdef class WMAverage(Average):
     @cython.final
     cdef _gradient(self, double[::1] Y, double[::1] grad):
         cdef Py_ssize_t k, N = Y.shape[0]
-        cdef double u, v, m, fN = N
+        cdef double u, v, m
 
         if self.evaluated == 0:
             u = self.avr._evaluate(Y)
@@ -51,7 +51,7 @@ cdef class WMAverage(Average):
             v = m * grad[k]
             if Y[k] <= u:
                 v = v + 1
-            grad[k] = v / fN
+            grad[k] = v / N
     #
     @cython.cdivision(True)
     @cython.final

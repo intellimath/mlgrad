@@ -12,7 +12,7 @@ def distance_center(X, c, /):
     Z2 = einsum("ni,ni->n", Z, Z)
     return np.sqrt(Z2)
 
-def location(X, weights=None, /):
+def location(X, weights=None):
     if weights is None:
         return X.mean(axis=0)
     else:

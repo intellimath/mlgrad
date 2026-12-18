@@ -56,7 +56,7 @@ cdef class SigmaNeuronModel(Model):
         grad[0] = sx
         inventory._mul_set(&grad[1], &Xk[0], sx, self.n_input)
     #
-    cdef void _gradient_x(self, double[::1] Xk, double[::1] grad_x):
+    cdef void _gradient_x_one(self, double[::1] Xk, double[::1] grad_x):
         # cdef Py_ssize_t i
         cdef double *gg = &grad_x[0]
         cdef double *xx = &Xk[0]

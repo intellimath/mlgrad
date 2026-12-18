@@ -293,16 +293,17 @@ cdef double _dot(const double *a, const double *x, const Py_ssize_t n) noexcept 
 cdef void moving_dot(double[::1] b, double[::1] a, double[::1] x) noexcept nogil:
     _moving_dot(&b[0], &a[0], &x[0], a.shape[0], x.shape[0])
 
-cdef void _moving_dot(double *b, const double *a, const double *x, const Py_ssize_t n, const Py_ssize_t m) noexcept nogil:
-    cdef Py_ssize_t i,j
+cdef void _moving_dot(double *b, double *a, const double *x, const Py_ssize_t n, const Py_ssize_t m) noexcept nogil:
+    cdef Py_ssize_t i, j
+    cdef double *a_j = a
     cdef double s
 
     for j in range(n-m):
         s = 0
         for i in range(m):
-            s += a[i] * x[i]
+            s += a_j[i] * x[i]
         b[j] = s
-        a += 1
+        a_j += 1
 
 cdef double dot_t(double[::1] a, double[:,::1] b) noexcept nogil:
     return _dot_t(&a[0], &b[0,0], a.shape[0], b.shape[0])
@@ -470,39 +471,6 @@ cdef double _abs_diff_max(double *a, double *b, Py_ssize_t n) noexcept nogil:
         i += 1
     return v_max
 
-cdef void _relative_max(double *x, double *y, const Py_ssize_t n) noexcept nogil:
-    cdef Py_ssize_t i
-    cdef double v, max_val = 0
-
-    for i in range(n):
-        y[i] = x[i]
-
-    for i in range(n):
-        v = fabs(y[i])
-        if v > max_val:
-            max_val = v
-
-    for i in range(n):
-        y[i] /= max_val
-
-cdef void _relative_abs_max(double *x, double *y, const Py_ssize_t n) noexcept nogil: 
-    cdef Py_ssize_t i
-    cdef double v, max_val = 0
-
-    for i in range(n):
-        y[i] = fabs(x[i])
-
-    for i in range(n):
-        v = y[i]
-        if v > max_val:
-            max_val = v
-
-    if max_val == 0:
-        max_val = 1
-
-    for i in range(n):
-        y[i] /= max_val
-
 cdef void _add_to_zeros(double *a, const Py_ssize_t n, double eps):
     cdef double v
 
@@ -517,6 +485,41 @@ cdef void _add_to_zeros(double *a, const Py_ssize_t n, double eps):
 def add_to_zeros(a, eps=1.0e-9):
     cdef double[::1] aa = _asarray(a)
     _add_to_zeros(&aa[0], aa.shape[0], eps)
+
+cdef void _relative_max(const double *x, double *y, const Py_ssize_t n) noexcept nogil:
+    cdef Py_ssize_t i
+    cdef double v, max_val = 0
+
+    for i in range(n):
+        y[i] = x[i]
+
+    for i in range(n):
+        v = fabs(y[i])
+        if v > max_val:
+            max_val = v
+
+    for i in range(n):
+        y[i] /= max_val
+
+cdef void _relative_abs_max(const double *x, double *y, const Py_ssize_t n) noexcept nogil: 
+    cdef Py_ssize_t i
+    cdef double v, max_val = 0
+
+    for i in range(n):
+        v = x[i]
+        if v < 0:
+            v = -v
+
+        if v > max_val:
+            max_val = v
+
+        y[i] = v
+
+    if max_val == 0:
+        max_val = 1
+
+    for i in range(n):
+        y[i] /= max_val
 
 def relative_max(a, b=None):
     cdef double[::1] aa = _asarray(a)

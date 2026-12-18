@@ -36,6 +36,9 @@ cdef int get_num_procs_ex(int n) noexcept nogil
 cdef bint _iscontiguousarray(object ob)
 cdef bint _isnumpyarray(object ob)
 
+cdef void numpy2array_1d(numpy.ndarray A, double[::1] view)
+cdef void numpy2array_2d(numpy.ndarray A, double[:,::1] view)
+
 cdef object _asarray(object ob)
 cdef object _asarray2d(object ob)
 cdef object _asarray1d(object ob)
@@ -68,7 +71,7 @@ cdef void _imul_const(double *a, const double c, const Py_ssize_t n) noexcept no
 cdef double _linear_func(const double *a, const double *b, const Py_ssize_t n) noexcept nogil
 cdef double _dot(const double *a, const double *b, const Py_ssize_t n) noexcept nogil
 cdef double _dot_t(const double *a, double *b, const Py_ssize_t n, const Py_ssize_t m) noexcept nogil
-cdef void _moving_dot(double *b, const double *a, const double *x, const Py_ssize_t n, const Py_ssize_t m) noexcept nogil
+cdef void _moving_dot(double *b, double *a, const double *x, const Py_ssize_t n, const Py_ssize_t m) noexcept nogil
 cdef void _matdot(double*, double*, const double*, const Py_ssize_t, const Py_ssize_t) noexcept nogil
 cdef void _matdot_sparse(double*, double*, const double*, const Py_ssize_t, const Py_ssize_t) noexcept nogil
 cdef void _matdot2(double*, double*, const double*, const Py_ssize_t, const Py_ssize_t) noexcept nogil
@@ -150,8 +153,8 @@ cdef void _diff2(double *x, double *y, const Py_ssize_t n) noexcept nogil
 cdef void _diff2w2(double *x, double *w, double *y, const Py_ssize_t n) noexcept nogil
 cdef void _diff1(double *x, double *y, const Py_ssize_t n) noexcept nogil
 cdef double _max(double *x, const Py_ssize_t n) noexcept nogil
-cdef void _relative_max(double *x, double *y, const Py_ssize_t n) noexcept nogil
-cdef void _relative_abs_max(double *x, double *y, const Py_ssize_t n) noexcept nogil
+cdef void _relative_max(const double *x, double *y, const Py_ssize_t n) noexcept nogil
+cdef void _relative_abs_max(const double *x, double *y, const Py_ssize_t n) noexcept nogil
 
 
 # /*

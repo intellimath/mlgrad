@@ -333,8 +333,6 @@ cdef class AverageIterative(Average):
         return self.u
     #
     cdef _gradient(self, double[::1] Y, double[::1] grad):
-        # cdef double u
-
         if not self.evaluated:
             self._evaluate(Y)
         self.penalty.gradient(Y, self.u, grad)

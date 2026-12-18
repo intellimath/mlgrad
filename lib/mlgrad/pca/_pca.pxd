@@ -26,6 +26,7 @@ from libc.math cimport isnan, fma, sqrt, fabs
 
 cimport mlgrad.inventory as inventory
 from mlgrad.avragg cimport Average
+from mlgrad.funcs cimport Func
 
 cdef extern from "Python.h":
     double PyFloat_GetMax()

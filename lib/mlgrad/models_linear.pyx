@@ -37,16 +37,21 @@ cdef class LinearModel(Model):
         self.eqns = None
         self.taus = None
     #
+    cdef double _evaluate_reg(self):
+        if self.regfunc is not None or self.tau != 0:
+            return self.tau * self.regfunc._evaluate(self.param[1:])
+        else:
+            return 0
+    #
     cdef double _evaluate_one(self, double[::1] Xk):
         return self.param[0] + inventory._dot(&self.param[1], &Xk[0], self.n_input)
     #
     cdef void _evaluate(self, double[:, ::1] X, double[::1] Y):
         cdef double p0 = self.param[0]
-        cdef double *param
+        cdef double *param = &self.param[1]
         cdef Py_ssize_t n_input = self.n_input
         cdef double *YY = &Y[0]
 
-        param = &self.param[1]
         for k in range(X.shape[0]):
             YY[k] = p0 + inventory._dot(param, &X[k,0], n_input)
     #
@@ -54,7 +59,7 @@ cdef class LinearModel(Model):
         grad[0] = 1.
         inventory._move(&grad[1], &Xk[0], self.n_input)
     #
-    cdef void _gradient_x(self, double[::1] X, double[::1] grad_x):
+    cdef void _gradient_x_one(self, double[::1] X, double[::1] grad_x):
         cdef double *param = &self.param[1]
 
         inventory._move(&grad_x[0], param, self.n_input)
@@ -69,7 +74,7 @@ cdef class LinearModel(Model):
             Gxw[i,i] = 1
     #
     def copy(self, bint share):
-        cdef LinearModel mod = LinearModel(self.n_input, self.has_intercept)
+        cdef LinearModel mod = LinearModel(self.n_input)
 
         if share:
             mod.ob_param = self.ob_param
@@ -170,7 +175,7 @@ cdef class DotModel(Model):
     cdef void _gradient_one(self, double[::1] Xk, double[::1] grad):
         inventory._move(&grad[0], &Xk[0], self.n_param)
     #
-    cdef void _gradient_x(self, double[::1] X, double[::1] grad_x):
+    cdef void _gradient_x_one(self, double[::1] X, double[::1] grad_x):
         inventory._move(&grad_x[0], &self.param[0], self.n_param)
     #
     def copy(self, bint share):

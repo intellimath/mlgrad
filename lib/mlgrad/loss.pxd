@@ -1,6 +1,6 @@
 cimport cython
 
-# from libc.math cimport fabs, pow, sqrt, fmax
+from libc.math cimport fabs, pow, sqrt, fmax, log, log1p
 
 from mlgrad.funcs cimport Func, ParameterizedFunc, Square, Hinge, Id
 # from mlgrad.model cimport Model, MLModel
@@ -79,7 +79,7 @@ cdef class MultLoss:
     #
     cdef double _evaluate(self, double[::1] y, double yk) noexcept nogil
     cdef void _gradient(self, double[::1] y, double yk, double[::1] grad) noexcept nogil
-    
+
 
 @cython.final
 cdef class SoftMinLoss(MultLoss):
@@ -91,9 +91,25 @@ cdef class SoftMinLoss(MultLoss):
 
 cdef class SquareErrorMultiLoss(MultLoss):
     pass
-    
+
 cdef class ErrorMultiLoss(MultLoss):
     cdef Func func
 
+#
+# MultiClassLoss
+#
+
 cdef class MarginMultiLoss(MultLoss):
     cdef Func func
+
+cdef class MultiClassLoss:
+    #
+    cdef double _evaluate(self, double[::1] scores, int y) noexcept nogil
+    cdef void _gradient(self, double[::1] scores, int y, double[::1] grad) noexcept nogil
+
+cdef class MultiClassMarginLoss(MultiClassLoss):
+    cdef double delta
+
+cdef class MultiClassSoftMarginLoss(MultiClassLoss):
+    cdef double delta
+    cdef double T

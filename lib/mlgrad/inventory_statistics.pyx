@@ -276,11 +276,11 @@ cdef double _iqr_1d(double[::1] x): # noexcept nogil:
 
     an = 0.25 * n
     nq25 = <Py_ssize_t>floor(an)
-    mv2 = _kth_smallest(&x[0], nq75, nq25+1)
-    mv1 = _kth_smallest(&x[0], nq75, nq25)
+    mv2 = _kth_smallest(&x[0], n, nq25+1)
+    mv1 = _kth_smallest(&x[0], n, nq25)
     v2 =  mv1 + (an - nq25) * (mv2 - mv1)
 
-    return (v2 - v1) / 1.349
+    return (v1 - v2) / 1.349
 
 cdef double _median_absdev_1d(double[::1] x, double mu):
     cdef Py_ssize_t i, n = x.shape[0]
@@ -413,8 +413,12 @@ cdef void _modified_zscore(double *a, double *b, Py_ssize_t n):
     sigma = _median_1d(aa)
     sigma /= 0.6745
 
-    for i in range(n):
-        b[i] = (a[i] - mu) / sigma
+    if sigma == 0:
+        for i in range(n):
+            b[i] = 0
+    else:
+        for i in range(n):
+            b[i] = (a[i] - mu) / sigma
 
 cdef void _modified_zscore_mu(double *a, double *b, Py_ssize_t n, double mu):
     cdef Py_ssize_t i
@@ -426,6 +430,9 @@ cdef void _modified_zscore_mu(double *a, double *b, Py_ssize_t n, double mu):
         aa[i] = fabs(a[i] - mu)
     sigma = _median_1d(aa)
     sigma /= 0.6745
+
+    if sigma == 0:
+        sigma = _iqr_1d(aa)
 
     for i in range(n):
         b[i] = (a[i] - mu) / sigma

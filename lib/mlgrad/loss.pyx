@@ -419,5 +419,8 @@ cdef class MarginMultLoss2(MultLoss2):
             grad[i] = yk_i * self.func._derivative(u[i]*yk_i)
     #
     def _repr_latex_(self):
-        return r"$\ell(u\tilde y)$" 
+        return r"$\ell(u\tilde y)$"
+
+
+include "loss_multiclass.pyx"
 

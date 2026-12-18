@@ -234,6 +234,14 @@ cdef class SoftAbs_Sqrt(Func):
     #
 
 @cython.final
+cdef class SoftLq_Sqrt(Func):
+    #
+    cdef public double eps_q
+    cdef double eps2
+    cdef double q
+    #
+
+@cython.final
 cdef class SoftAbs_Exp(Func):
     #
     cdef public double eps

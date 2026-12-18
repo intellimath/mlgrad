@@ -132,18 +132,36 @@ cdef class BaseModel(Regularized):
     def predict(self, X):
         return self.evaluate(X)
     #
-    # def evaluate_all(self, X):
-    #     X = _asarray2d(X)
-    #     Y = inventory.empty_array(X.shape[0])
-    #     self._evaluate(X, Y)
-    #     return Y
-    # #
     def evaluate_one(self, x):
         """Вычисляет значения модели для одного заданного входа.
         Параметры:
             X: 1-мерный вход
         """
         return self._evaluate_one(_asarray1d(x))
+    #
+    def gradient(self, X):
+        """Вычисление матрицы градиентов по параметрам модели для двуммерного массива входов
+        """
+        # cdef double[:,::1] GG
+
+        G = inventory.empty_array2(X.shape[0], self.n_param)
+        cdef double[:,::1] GG = G
+
+        X = _asarray2d(X)
+        self._gradient(X, GG)
+        return G
+    #
+    def gradient_x(self, X):
+        """Вычисление матрицы градиентов по входам для двуммерного массива входов
+        """
+        # cdef double[:,::1] GG
+
+        GX = inventory.empty_array2(X.shape[0], self.n_input)
+        cdef double[:,::1] GGX = GX
+
+        X = _asarray2d(X)
+        self._gradient_x(X, GGX)
+        return GX
     #
     cdef void _evaluate(self, double[:,::1] X, double[::1] Y):
         cdef Py_ssize_t k, N = X.shape[0]
@@ -154,20 +172,20 @@ cdef class BaseModel(Regularized):
     cdef void _gradient_one(self, double[::1] X, double[::1] grad):
         pass
     #
-    cdef void _gradient_x(self, double[::1] X, double[::1] grad_x):
+    cdef void _gradient_x_one(self, double[::1] X, double[::1] grad_x):
         pass
     #
-    cdef void _gradient_all(self, double[:,::1] X, double[:,::1] G):
+    cdef void _gradient(self, double[:,::1] X, double[:,::1] G):
         cdef Py_ssize_t k, N = X.shape[0]
 
         for k in range(N):
             self._gradient_one(X[k], G[k])
     #
-    cdef void _gradient_x_all(self, double[:,::1] X, double[:,::1] G):
+    cdef void _gradient_x(self, double[:,::1] X, double[:,::1] G):
         cdef Py_ssize_t k, N = X.shape[0]
 
         for k in range(N):
-            self._gradient_x(X[k], G[k])
+            self._gradient_x_one(X[k], G[k])
     #
     def copy(self, bint share=0):
         return self._copy(share)
@@ -329,14 +347,14 @@ cdef class SimpleComposition(Model):
         mod._gradient_one(X, grad)
         inventory._imul_const(&grad[0], val, <Py_ssize_t>grad.shape[0])
     #
-    cdef void _gradient_x(self, double[::1] X, double[::1] grad_x):
+    cdef void _gradient_x_one(self, double[::1] X, double[::1] grad_x):
         # cdef Py_ssize_t j
         cdef double val
         cdef BaseModel mod = self.model
 
         # inventory._clear(&grad_x[0], <Py_ssize_t>grad_x.shape[0])
         val = self.func._derivative(mod._evaluate_one(X))
-        mod._gradient_x(X, grad_x)
+        mod._gradient_x_one(X, grad_x)
         inventory._imul_const(&grad_x[0], val, <Py_ssize_t>grad_x.shape[0])
         # for j in range(grad_x.shape[0]):
         #     grad_x[j] *= val * mod.grad_x[j]
@@ -470,7 +488,7 @@ cdef class ModelComposition(Model):
                 mod_grad[i] *= sx_j
             k = k2
 
-    cdef void _gradient_x(self, double[::1] X, double[::1] grad_x):
+    cdef void _gradient_x_one(self, double[::1] X, double[::1] grad_x):
         cdef list models = self.models
         cdef Py_ssize_t i, j, n_models = len(self.models)
         cdef Py_ssize_t k, k2
@@ -495,7 +513,7 @@ cdef class ModelComposition(Model):
         inventory._clear(&grad_x[0], grad_x.ahape[0])
         for j in range(n_models):
             mod = <Model>self.models[j]
-            mod._gradient_x(X, self.grad_x)
+            mod._gradient_x_one(X, self.grad_x)
             sx_j = sx[j]
             for i in range(self.n_input):
                 grad_x[i] += sx_j * self.grad_x[i]
@@ -529,7 +547,7 @@ cdef class ModelComposition_j(Model):
     cdef void _gradient_one(self, double[::1] X, double[::1] grad):
         self.model_comp._gradient_j(X, self.j, grad)
     #
-    cdef void _gradient_x(self, double[::1] X, double[::1] grad_x):
+    cdef void _gradient_x_one(self, double[::1] X, double[::1] grad_x):
         raise RuntimeError('not implemented')
 
 
@@ -828,7 +846,7 @@ cdef class FFNetworkFuncModel(Model):
         # body.forward(X) 
         if head.n_param > 0:
             head._gradient_one(body.output, grad[:head.n_param])
-        head._gradient_x(body.output, head.grad_x)
+        head._gradient_x_one(body.output, head.grad_x)
         body._backward(X, head.grad_x, grad[head.n_param:])
     #
     def as_dict(self):
@@ -935,7 +953,7 @@ cdef class EuclideanNormModel(Model):
         for i in range(n):
             g[i] = param[i] - x[i]
     #
-    cdef void _gradient_x(self, double[::1] x, double[::1] g):
+    cdef void _gradient_x_one(self, double[::1] x, double[::1] g):
         cdef Py_ssize_t i, n = self.n_param
         cdef double[::1] param = self.param
 
@@ -1091,7 +1109,7 @@ cdef class SquaredModel(Model):
             val += s*s
         return val
     #
-    cdef void _gradient_x(self, double[::1] X, double[::1] y):
+    cdef void _gradient_x_one(self, double[::1] X, double[::1] y):
         cdef double val, s
         #cdef double[:,::1] mat = self.matrix
         cdef int i, j, n, m

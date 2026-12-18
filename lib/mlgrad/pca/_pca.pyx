@@ -30,112 +30,8 @@ from mlgrad.avragg cimport Average
 
 from cython.parallel cimport parallel, prange
 
-cdef double _S_norm(double[:,::1] S, double[::1] a) noexcept nogil:
-    cdef Py_ssize_t i, j, k, n = S.shape[0]
-    cdef double a_i, s
-    cdef double *S_i
-    cdef double *aa = &a[0]
+include "_pca_utils.pyx"
 
-    s = 0
-    for i in range(n):
-        a_i = aa[i]
-        S_i = &S[i,0]
-        for j in range(n):
-            s += a_i * S_i[j] * aa[j]
-    return s
-
-cdef double _norm2(double *a, Py_ssize_t n) noexcept nogil:
-    cdef Py_ssize_t i
-    cdef double v1, v2, v3, v4, s
-
-    s = 0
-    i = 0
-    while i + 4 < n:
-        v1 = a[0]
-        v2 = a[1]
-        v3 = a[2]
-        v4 = a[3]
-        s += v1*v1 + v2*v2 + v3*v3 + v4*v4
-        i += 4
-        a += 4
-
-    while i < n:
-        v1 = a[0]
-        s += v1*v1
-        a += 1
-        i += 1
-
-    s = sqrt(s)
-    return s
-
-cdef void _scale(double *a, Py_ssize_t n, double s) noexcept nogil:
-    cdef Py_ssize_t i
-
-    i = 0
-    while i + 4 < n:
-        a[0] *= s
-        a[1] *= s
-        a[2] *= s
-        a[3] *= s
-        i += 4
-        a += 4
-
-    while i < n:
-        a[0] *= s
-        a += 1
-        i += 1
-
-cdef void _normalize2(double *a, Py_ssize_t n) noexcept nogil:
-    cdef double s = _norm2(a, n)
-    _scale(a, n, 1.0/s)
-
-cdef double _dot(double *a, double *b, Py_ssize_t n) noexcept nogil:
-    cdef Py_ssize_t i
-    cdef double s
-
-    i = 0
-    s = 0
-    while i + 4 < n:
-        s += a[0]*b[0] + a[1]*b[1] + a[2]*b[2] + a[3]*b[3]
-        a += 4
-        b += 4
-        i += 4
-
-    while i < n:
-        s += a[0] * b[0]
-        a += 1
-        b += 1
-        i += 1
-
-    return s
-
-cdef void _matdot(double *C, double *A, double *b, Py_ssize_t N, Py_ssize_t n) noexcept nogil:
-    cdef Py_ssize_t i, j
-    cdef double *A_i
-    cdef double s, v
-
-    for i in range(N):
-    # for i in prange(n, schedule="static", nogil=True):
-        A_i = A + i*n
-        C[i] = _dot(A_i, b, n)
-
-cdef void _flip_vector(double *aa, Py_ssize_t n) noexcept nogil:
-    cdef Py_ssize_t i, max_i
-    cdef double v, max_val
-
-    max_val = 0
-    max_i = 0
-    for i in range(n):
-        v = aa[i]
-        if v < 0:
-            v = -v
-        if v > max_val:
-            max_val = v
-            max_i = i
-
-    if aa[max_i] < 0:
-        for i in range(n):
-            aa[i] = -aa[i]
 
 cpdef _find_pc(double[:,::1] S, double[::1] a0 = None,
                Py_ssize_t n_iter=1000, double tol=1.0e-4, bint verbose=0):
@@ -323,28 +219,6 @@ cpdef _find_robust_pc(double[:,::1] X, Average wma,
 
     return ra_min, L
 
-cdef double _power_norm(double *x, Py_ssize_t n, double q) noexcept nogil:
-    cdef Py_ssize_t i
-    cdef double v, s
-
-    s = 0
-    for i in range(n):
-        v = x[i]
-        if v < 0:
-            v = -v
-        s += pow(v, q)
-    s = pow(s, 1.0 / q)
-    return s
-
-cdef void _normalize_q(double *a, Py_ssize_t n, double q) noexcept nogil:
-    cdef Py_ssize_t i
-    cdef double s
-
-    s = _power_norm(a, n, q)
-    _scale(a, n, 1.0/s)
-    # for i in range(n):
-    #     a[i] /= s
-
 cpdef _find_pc_l2_lq(double[:,::1] S, double q, double[::1] a0=None,
                     Py_ssize_t n_iter=100, double tol=1.0e-4, double eps=0, bint verbose=0):
     cdef Py_ssize_t i, j, n = S.shape[0]
@@ -363,7 +237,7 @@ cpdef _find_pc_l2_lq(double[:,::1] S, double q, double[::1] a0=None,
         arr[:] = a0
     a = arr
     aa = &a[0]
- 
+
     _normalize_q(aa, n, q)
     _matdot(SS_a, SS, aa, n, n)
     L = _dot(SS_a, aa, n)
@@ -401,7 +275,7 @@ cpdef _find_pc_l2_lq(double[:,::1] S, double q, double[::1] a0=None,
         if fabs(L_prev - L) / (1 + fabs(L)) < tol:
             break
 
-    _flip_vector(aa, n)
+    _flip_vector2(aa, n)
 
     _normalize2(aa, n)
     _matdot(SS_a, SS, aa, n, n)
@@ -413,27 +287,6 @@ cpdef _find_pc_l2_lq(double[:,::1] S, double q, double[::1] a0=None,
 
     return arr, L
 
-cdef void _sign(double *a, double *b, Py_ssize_t n) noexcept nogil:
-    cdef Py_ssize_t i
-    cdef double v
-    
-    for i in range(n):
-        v = b[i]
-        if v > 0:
-            a[i] = 1
-        elif v < 0:
-            a[i] = -1
-        else:
-            a[i] = 0
-
-cdef void _soft_sign(double *a, double *b, Py_ssize_t n, double eps) noexcept nogil:
-    cdef Py_ssize_t i
-    cdef double v, eps2 = eps*eps
-    
-    for i in range(n):
-        v = b[i]
-        a[i] = v / sqrt(eps2 + v*v)
-            
 def find_pc_l1_l2(double[:,::1] X, double[::1] a0=None, Py_ssize_t n_iter=100, double tol=1.0e-6, verbose=0):
     cdef Py_ssize_t i, j, K = 0
     cdef Py_ssize_t N = X.shape[0], n = X.shape[1]
@@ -567,3 +420,128 @@ def find_pc_softl1_l2(double[:,::1] X, double[::1] a0=None, double eps=1.0e-3, P
         print(f"K: {K} L: {L_max} dL: {dL}")
 
     return arr_max, L_max
+
+def find_pc_fn_l2(double[:,::1] X, Func func, double[::1] a0=None, Py_ssize_t n_iter=100, double tol=1.0e-6, verbose=0):
+    cdef Py_ssize_t i, j, K = 0
+    cdef Py_ssize_t N = X.shape[0], n = X.shape[1]
+    cdef double[::1] Xa = inventory.empty_array(N)
+    cdef double[::1] func_Xa = inventory.empty_array(N)
+    cdef double[::1] Sa = inventory.empty_array(n)
+    cdef double[::1] a, a_max
+    cdef double s, v, L, L_prev, dL = 0
+    cdef double L_max
+
+    arr = inventory.empty_array(n)
+    if a0 is None:
+        arr[:] = np.random.random(n)
+    else:
+        arr[:] = a0
+    a = arr
+    a_max = arr_max = arr.copy()
+
+    _normalize2(&a[0], n)
+
+    _matdot(&Xa[0], &X[0,0], &a[0], N, n)
+    _func_derivative(&func_Xa[0], &Xa[0], N, func)
+
+    for i in range(n):
+        s = 0
+        for j in range(N):
+            s += func_Xa[j] * X[j,i]
+        Sa[i] = s
+
+    L = _dot(&Sa[0], &a[0], n)
+    L_max = L
+
+    for K in range(n_iter):
+        L_prev = L
+
+        for i in range(n):
+            a[i] = Sa[i]
+        _normalize2(&a[0], n)
+
+        _matdot(&Xa[0], &X[0,0], &a[0], N, n)
+        _func_derivative(&func_Xa[0], &Xa[0], N, func)
+
+        for i in range(n):
+            s = 0
+            for j in range(N):
+                s += func_Xa[j] * X[j,i]
+            Sa[i] = s
+
+        L = _dot(&Sa[0], &a[0], n)
+
+        if L > L_max:
+            L_max = L
+            for i in range(n):
+                a_max[i] = a[i]
+
+        dL = fabs(L_prev - L) / (1 + fabs(L))
+        if dL < tol:
+            break
+
+    _flip_vector2(&a_max[0], n)
+
+    K += 1
+    if verbose:
+        print(f"K: {K} L: {L_max} dL: {dL}")
+
+    return arr_max, L_max
+
+def find_loc_fn_l2(double[:,::1] X, Func func, double[::1] a, double[::1] c0=None, *, 
+                   Py_ssize_t n_iter=100, double tol=1.0e-6, verbose=0):
+    cdef Py_ssize_t i, j, K = 0
+    cdef Py_ssize_t N = X.shape[0], n = X.shape[1]
+    cdef double[::1] Xa = inventory.empty_array(N)
+    cdef double[::1] Xa_c = inventory.empty_array(N)
+    cdef double[::1] V = inventory.empty_array(N)
+    cdef double[::1] Sa = inventory.empty_array(n)
+    cdef double[::1] carr, carr_max
+    cdef double s, v, L, L_prev, dL = 0
+    cdef double cc, cc_max, SV
+
+    carr = c = inventory.empty_array(n)
+    if c0 is None:
+        carr[:] = np.random.random(n)
+    else:
+        carr[:] = c0
+    carr_max = carr.copy()
+
+    cc = _dot(&carr[0], &a[0], n)
+
+    _matdot(&Xa[0], &X[0,0], &a[0], N, n)
+
+    for i in range(n):
+        Xa_c[i] = Xa[i] - cc
+    SV = _func_derivative_div(&V[0], &Xa_c[0], N, func)
+
+    for i in range(n):
+        s = 0
+        for j in range(N):
+            s += V[j] * X[j,i]
+        carr[i] = s / SV
+
+    for K in range(n_iter):
+        cc_prev = cc
+
+        for i in range(n):
+            Xa_c[i] = Xa[i] - cc
+        SV = _func_derivative_div(&V[0], &Xa_c[0], N, func)
+
+        for i in range(n):
+            s = 0
+            for j in range(N):
+                s += V[j] * X[j,i]
+            carr[i] = s / SV
+
+        cc = _dot(&carr[0], &a[0], n)
+
+        dL = fabs(cc_prev - cc) / (1 + fabs(cc))
+        if dL < tol:
+            break
+
+    K += 1
+    if verbose:
+        print(f"K: {K} dL: {dL}")
+
+    return c

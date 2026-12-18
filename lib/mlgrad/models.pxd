@@ -77,9 +77,9 @@ cdef class BaseModel(Regularized):
     cdef double _evaluate_one(self, double[::1] X)
     cdef void _evaluate(self, double[:,::1] X, double[::1] Y)
     cdef void _gradient_one(self, double[::1] X, double[::1] G)
-    cdef void _gradient_x(self, double[::1] X, double[::1] G)
-    cdef void _gradient_all(self, double[:,::1] X, double[:,::1] G)
-    cdef void _gradient_x_all(self, double[:,::1] X, double[:,::1] G)
+    cdef void _gradient_x_one(self, double[::1] X, double[::1] G)
+    cdef void _gradient(self, double[:,::1] X, double[:,::1] G)
+    cdef void _gradient_x(self, double[:,::1] X, double[:,::1] G)
 
 cdef class Model(BaseModel):
     cdef public Py_ssize_t n_input

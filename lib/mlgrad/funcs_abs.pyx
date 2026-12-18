@@ -283,3 +283,106 @@ register_func(Abs, 'abs')
 register_func(SoftAbs, 'softabs')
 register_func(SoftAbs_Sqrt, 'softabs_sqrt')
 register_func(SoftAbs_Exp, 'softabs_exp')
+
+@cython.final
+cdef class SoftLq_Sqrt(Func):
+    #
+    def __init__(self, eps=1.0, q=1.0):
+        if q == 1.0:
+            self.eps_q = eps
+        else:
+            self.eps_q = pow(eps, q)
+        self.eps2 = eps*eps
+    #
+    @cython.final
+    cdef double _evaluate(self, const double x) noexcept nogil:
+        cdef double v = sqrt(self.eps2 + x*x)
+        if v != 1.0:
+            v = pow(v, self.q)
+        return v - self.eps_q
+    #
+    # @cython.final
+    # cdef void _evaluate_array(self, const double *x, double *y, const Py_ssize_t n) noexcept nogil:
+    #     cdef Py_ssize_t i
+    #     cdef double v, eps = self.eps, eps2 = self.eps2
+
+    #     # for i in prange(n, nogil=True, schedule='static', num_threads=num_procs):
+    #     for i in range(n):
+    #         v = x[i]
+    #         v = sqrt(self.eps2 + v*v)
+    #         if v != 1.0:
+    #             v = pow(v, q)
+    #         y[i] = v - eps_q
+    #
+    @cython.cdivision(True)
+    @cython.final
+    cdef double _derivative(self, const double x) noexcept nogil:
+        cdef double v = sqrt(self.eps2 + x*x)
+        if self.q != 1:
+            return self.q * x * pow(v, self.q-2)
+        else:
+            return x / v
+    #
+    # @cython.cdivision(True)
+    # @cython.final
+    # cdef void _derivative_array(self, const double *x, double *y, const Py_ssize_t n) noexcept nogil:
+    #     cdef Py_ssize_t i
+    #     cdef double v, eps = self.eps, eps2 = self.eps2
+
+    #     # for i in prange(n, nogil=True, schedule='static', num_threads=num_procs):
+    #     for i in range(n):
+    #         v = x[i]
+    #         y[i] = v / sqrt(eps2 + v*v)
+    #
+    @cython.cdivision(True)
+    @cython.final
+    cdef double _derivative2(self, const double x) noexcept nogil:
+        cdef double v = self.eps2 + x*x
+        return self.eps2 / (v * sqrt(v))
+    #
+    # @cython.cdivision(True)
+    # @cython.final
+    # cdef void _derivative2_array(self, const double *x, double *y, const Py_ssize_t n) noexcept nogil:
+    #     cdef Py_ssize_t i
+    #     cdef double v, v2, eps = self.eps, eps2 = self.eps2
+
+    #     # for i in prange(n, nogil=True, schedule='static', num_threads=num_procs):
+    #     for i in range(n):
+    #         v = x[i]
+    #         v2 = eps2 + v*v
+    #         y[i] = eps2 / (v2 * sqrt(v2))
+    #
+    @cython.cdivision(True)
+    @cython.final
+    cdef double _derivative_div(self, const double x) noexcept nogil:
+        cdef double v = sqrt(self.eps2 + x*x)
+        if self.q != 1:
+            return self.q * pow(v, self.q-2)
+        else:
+            return 1.0 / v
+    #
+    # @cython.cdivision(True)
+    # @cython.final
+    # cdef void _derivative_div_array(self, const double *x, double *y, const Py_ssize_t n) noexcept nogil:
+    #     cdef Py_ssize_t i
+    #     cdef double v, v2, eps = self.eps, eps2 = self.eps2
+
+    #     # for i in prange(n, nogil=True, schedule='static', num_threads=num_procs):
+    #     for i in range(n):
+    #         v = x[i]
+    #         y[i] = 1. / sqrt(eps2 + v*v)
+    #
+    @cython.final
+    cdef double _inverse(self, const double y) noexcept nogil:
+        cdef double v = pow(y + self.eps_q, 1.0/self.q)
+        cdef double s = v*v - self.eps2
+        if s < 0:
+            s = 0
+        return sqrt(s)
+    #
+    def _repr_latex_(self):
+        return r"$\rho(x)=\sqrt{\varepsilon^2+x^2}$ - \varepsilon"
+
+    def as_dict(self):
+        return { 'sname':'softabs_sqrt',
+                 'args': (self.eps,) }

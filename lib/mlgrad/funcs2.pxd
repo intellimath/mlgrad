@@ -90,7 +90,6 @@ cdef class FuncDot2(Func2):
 cdef class FuncNorm(Func2):
     #
     cdef Func func
-    cdef Py_ssize_t offset
     #
 
 cdef class MixedNorm(Func2):
@@ -119,8 +118,9 @@ cdef class AbsoluteNorm(Func2):
     #
 
 @cython.final
-cdef class SoftAbsoluteNorm(Func2):
-    cdef double eps, eps2
+cdef class SoftLqNorm(Func2):
+    cdef double eps_q, eps2
+    cdef double q
 
 @cython.final
 cdef class SoftPowerAbsoluteNorm(Func2):

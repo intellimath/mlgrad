@@ -27,7 +27,7 @@ def whittaker_smooth_base(y, W=None, W2=None, tau2=1.0, tau1=0, d=2):
     return z
 
 def whittaker_smooth(y, W=None, W2=None, func=None, func2=None, func2_e=None, 
-                     tau2=1.0, tau1=0, d=2, use_sigma=False, mode=2):
+                     tau2=1.0, tau1=0, d=2, use_sigma=False, mode=2, n_iter=100, tol=1.0e-4):
     if (func is not None) or (func2 is not None) or (func2_e is not None):
         if mode == 2:
             return whittaker_smooth_weight_func2(y,
@@ -36,13 +36,16 @@ def whittaker_smooth(y, W=None, W2=None, func=None, func2=None, func2_e=None,
                                              func2_e=func2_e,
                                              tau2=tau2, tau1=tau1, 
                                              use_sigma=use_sigma,
+                                             n_iter=n_iter, tol=tol,
                                              d=d)[0]
         elif mode == 1:
             return whittaker_smooth_weight_func(y,
                                              func=func,
                                              func2=func2,
                                              func2_e=func2_e,
-                                             tau2=tau2, tau1=tau1, d=d)[0]
+                                             tau2=tau2, tau1=tau1, 
+                                             n_iter=n_iter, tol=tol,
+                                             d=d)[0]
         else:
             raise TypeError(f"Invalid mode: {mode}")
     else:
@@ -262,7 +265,7 @@ def whittaker_smooth_weight_func(
 def whittaker_smooth_weight_func2(
             X, func=None, func2=None, func2_e=None, windows=None,
             tau2=1.0, tau1=0, use_sigma=False,
-            d=2, n_iter=200, tol=1.0e-6):
+            d=2, n_iter=100, tol=1.0e-4):
 
     N = len(X)
     sigma = sigma2 = 1.0

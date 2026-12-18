@@ -97,6 +97,13 @@ cdef object filled_array(Py_ssize_t size, double val):
 
     return ob
 
+cdef inline void numpy2array_1d(numpy.ndarray A, double[::1] view):
+    view = <double[:A.size]>numpy.PyArray_DATA(A)
+
+cdef inline void numpy2array_2d(numpy.ndarray A, double[:,::1] view):
+    cdef numpy.npy_intp *shape = A.shape
+    view = <double[:shape[0],:shape[1]]>numpy.PyArray_DATA(A)
+
 cdef object empty_array2(Py_ssize_t size1, Py_ssize_t size2):
     cdef numpy.npy_intp[2] n
 

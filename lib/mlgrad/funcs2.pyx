@@ -315,9 +315,8 @@ cdef class MixedNorm(Func2):
 @cython.final
 cdef class FuncNorm(Func2):
     #
-    def __init__(self, Func func, offset=0):
+    def __init__(self, Func func):
         self.func = func
-        self.offset = offset
     #
     @cython.final
     cdef void _evaluate_items(self, double[::1] X, double[::1] Y) noexcept nogil:
@@ -325,7 +324,7 @@ cdef class FuncNorm(Func2):
     #
     @cython.final
     cdef double _evaluate(self, double[::1] X) noexcept nogil:
-        return self.func._evaluate_sum(&X[self.offset], X.shape[0])
+        return self.func._evaluate_sum(&X[0], X.shape[0])
     #
     @cython.final
     cdef double _evaluate_ex(self, double[::1] X, double[::1] W) noexcept nogil:
@@ -341,11 +340,7 @@ cdef class FuncNorm(Func2):
     #
     @cython.final
     cdef void _gradient(self, double[::1] X, double[::1] grad) noexcept nogil:
-        cdef Py_ssize_t offset = self.offset
-        #
-        if offset > 0:
-            inventory._clear(&X[0], offset)
-        self.func._derivative_array(&X[offset], &grad[offset], X.shape[0])
+        self.func._derivative_array(&X[0], &grad[0], X.shape[0])
     #
     @cython.final
     cdef void _gradient_ex(self, double[::1] X, double[::1] grad, double[::1] W) noexcept nogil:
@@ -752,20 +747,25 @@ cdef class AbsoluteNorm(Func2):
 #     @cython.final
 #     cdef double _gradient_j(self, double[::1] X, Py_ssize_t j):
 #         cdef double v = X[j]
-        
+
 #         if v < 0:
 #             v = -v
 #         return v
-#     #    
+#     #
 #     def _repr_latex_(self):
 #         return r"$||\mathbf{w}||_1=\sum_{i=0}^n |w_i|$"
 
 @cython.final
-cdef class SoftAbsoluteNorm(Func2):
+cdef class SoftLqNorm(Func2):
     #
-    def __init__(self, eps=0.001):
-        self.eps = eps
+    def __init__(self, eps=0.001, q=1.0):
+        # self.eps = eps
+        if q != 1.0:
+            self.eps_q = pow(eps, q)
+        else:
+            self.eps_q = eps
         self.eps2 = eps * eps
+        self.q = q
     #
     @cython.final
     cdef double _evaluate(self, double[::1] X) noexcept nogil:
@@ -777,7 +777,12 @@ cdef class SoftAbsoluteNorm(Func2):
         for i in range(X.shape[0]):
             v = X_ptr[i]
             s += v * v
-        return sqrt(self.eps2 + s) - self.eps
+        v = sqrt(self.eps2 + s)
+
+        if self.q != 1.0:
+            v = pow(v, self.q)
+
+        return v - self.eps_q
     #
     @cython.final
     cdef void _gradient(self, double[::1] X, double[::1] grad) noexcept nogil:
@@ -792,6 +797,9 @@ cdef class SoftAbsoluteNorm(Func2):
             s += v * v
         s = sqrt(self.eps2 + s)
 
+        if self.q != 1:
+            s *= self.q * pow(s, self.q-1)
+
         for i in range(X.shape[0]):
             grad_ptr[i] /= s
     #
@@ -805,12 +813,16 @@ cdef class SoftAbsoluteNorm(Func2):
         for i in range(X.shape[0]):
             v = X_ptr[i]
             s += v * v
+
         s = sqrt(self.eps2 + s)
+
+        if self.q != 1:
+            s *= self.q * pow(s, self.q-1)
 
         return X_ptr[j] / s
     #
     def _repr_latex_(self):
-        return r"$||\mathbf{w}||_1=\sum_{i=0}^n |w_i|$"
+        return r"$(\epsilon^2+|\mathbf{w}|^2)^{q/2}$"
 
 @cython.final
 cdef class SoftPowerAbsoluteNorm(Func2):

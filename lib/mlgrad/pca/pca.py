@@ -6,11 +6,13 @@ from sys import float_info
 import numpy as np
 
 from mlgrad.pca._pca import _find_pc, _find_pc_all
-from mlgrad.pca._pca import _find_robust_pc, _find_pc_l2_lq, find_pc_l1_l2, find_pc_softl1_l2
+from mlgrad.pca._pca import _find_robust_pc, _find_pc_l2_lq, find_pc_l1_l2
+from mlgrad.pca._pca import find_pc_softl1_l2, find_pc_fn_l2
 # from mlgrad.smooth import whittaker_smooth
 from mlgrad.pca.location_scatter import location, location_rho, location_l1, robust_location
 
 import mlgrad.inventory as inventory
+import mlgrad.funcs as funcs
 
 einsum = np.einsum
 einsum_path = np.einsum_path
@@ -38,12 +40,15 @@ def project_line(X, a, /):
     return X @ a
 
 def project(X, a, /):
-    Xa = np.array([(x @ a)*a for x in X])
-    # Xa = einsum("ni,i,j->nj", X, a, a, optimize=True)
+    # Xa = np.array([(x @ a)*a for x in X])
+    Xa = einsum("ni,i,j->nj", X, a, a, optimize=True)
     return X - Xa
 
 def transform(X, c, As, /):
     return (X - c) @ As.T
+
+def _transform(X, As, /):
+    return X @ As.T
 
 def sort_As_Ls(As, Ls):
     Ls1 = -Ls
@@ -315,13 +320,17 @@ def find_pc_l1_l1(X, *, a0=None, n_iter=100, tol=1.0e-6, verbose=0):
         if dL < tol:
             break
 
+    a = a / np.sqrt(a @ a)
+    Z = X @ a
+    L = abs(Z).sum()
+
     K += 1
     if verbose:
         print(f"K: {K} dL: {dL} L: {L} a: {str(a)}")
 
     return a, L
 
-def find_pc_all_l1_l1(X0, m=None, *, verbose=False):
+def find_pc_all_l1_l1(X0, m=None, *, n_iter=100, tol=1.0e-6, verbose=False):
     N, n = X0.shape
     if m is None:
         m = n
@@ -333,7 +342,7 @@ def find_pc_all_l1_l1(X0, m=None, *, verbose=False):
 
     X = X0
     for i in range(m):
-        a, L = find_pc_l1_l1(X, verbose=verbose)
+        a, L = find_pc_l1_l1(X, n_iter=n_iter, tol=tol, verbose=verbose)
         X = project(X, a)
         Ls[i] = L
         As[i,:] = a
@@ -441,7 +450,7 @@ def find_pc_all_softl1_l2(X0, m=None, eps=1.0e-3, *, n_iter=200, tol=1.0e-6, ver
     return sort_As_Ls(As, Ls)
     # return As, Ls
 
-def find_loc_and_pc_l1_l2(X, m=None, eps=1.0e-3, *, n_iter=200, tol=1.0e-6, verbose=False):
+def find_loc_and_pc_softl1_l2(X, m=None, eps=1.0e-3, *, n_iter=200, tol=1.0e-6, verbose=False):
     n = X.shape[1]
     if m is None:
         m = n
@@ -450,7 +459,39 @@ def find_loc_and_pc_l1_l2(X, m=None, eps=1.0e-3, *, n_iter=200, tol=1.0e-6, verb
 
     c = np.median(X, axis=0)
     Xc = X - c
-    As, Ls = find_pc_all_l1_l2(Xc, m, eps=eps, n_iter=n_iter, tol=tol, verbose=verbose)
+    As, Ls = find_pc_all_softl1_l2(Xc, m, eps=eps, n_iter=n_iter, tol=tol, verbose=verbose)
+    return c, As, Ls
+
+def find_pc_all_fn_l2(X0, func, m=None, *, n_iter=200, tol=1.0e-6, verbose=False):
+    N, n = X0.shape
+    if m is None:
+        m = n
+    elif m > n:
+        raise RuntimeError(f"m={m} greater X.shape[1]={n}")
+
+    As = np.empty((m,n), "d")
+    Ls = np.empty(m, "d")
+
+    X = X0
+    for i in range(m):
+        a, L = find_pc_fn_l2(X, func, n_iter=n_iter, tol=tol, verbose=verbose)
+        X = project(X, a)
+        Ls[i] = L
+        As[i,:] = a
+
+    # return sort_As_Ls(As, Ls)
+    return As, Ls
+
+def find_loc_and_pc_fn_l2(X, func, m=None, *, n_iter=200, tol=1.0e-6, verbose=False):
+    n = X.shape[1]
+    if m is None:
+        m = n
+    elif m > n:
+        raise RuntimeError(f"m={m} greater X.shape[1]={n}")
+
+    c = np.median(X, axis=0)
+    Xc = X - c
+    As, Ls = find_pc_all_fn_l2(Xc, func, m, n_iter=n_iter, tol=tol, verbose=verbose)
     return c, As, Ls
     
 def find_pc_l2_l1(X, *, a0=None, n_iter=200, tol=1.0e-6, verbose=0):
@@ -494,7 +535,7 @@ def find_pc_l2_l1(X, *, a0=None, n_iter=200, tol=1.0e-6, verbose=0):
 
     return a, L
 
-def find_pc_all_l2_l1(X0, m=None, *, verbose=False):
+def find_pc_all_l2_l1(X0, m=None, *, n_iter=100, tol=1.0e-6, verbose=False):
     N, n = X0.shape
     if m is None:
         m = n
@@ -506,7 +547,7 @@ def find_pc_all_l2_l1(X0, m=None, *, verbose=False):
 
     X = X0
     for i in range(m):
-        a, L = find_pc_l2_l1(X, verbose=verbose)
+        a, L = find_pc_l2_l1(X, n_iter=n_iter, tol=tol, verbose=verbose)
         X = project(X, a)
         Ls[i] = L
         As[i,:] = a
@@ -666,6 +707,53 @@ def find_robust_pc_all(X0, wma, m=None, *, verbose=False):
 
     return As, Ls
 
+
+def find_robust_loc_and_pc2(X0, wma, m=None, *, n_iter=100, tol=1.0e-6, verbose=False, info=None):
+    N, n = X0.shape
+    if m is None:
+        m = n
+    elif m > n:
+        raise RuntimeError(f"m={m} greater X.shape[1]={n}")
+
+    As = np.empty((m,n))
+    Ls = np.empty(m)
+    qval_max = float_info.min
+    qval = qval_max * 100
+    qvals = []
+
+    weights = np.ones(N)
+    for K in range(n_iter):
+        qval_prev = qval
+
+        c = location(X0, weights=weights)
+
+        X = X0 - c
+        for i in range(m):
+            S = inventory.scatter_matrix_weighted(X, weights)
+            a, L =  _find_pc(S)
+            X = project(X, a)
+            Ls[i] = L
+            As[i,:] = a
+
+        U = (X0 - c) @ As.T
+        D = (U*U).sum(axis=1)
+        qval = wma.evaluate(D)
+        qvals.append(qval)
+        weights = wma.gradient(D)
+
+        if qval > qval_max:
+            qval_max = qval
+            As_max = As.copy()
+            Ls_max = Ls.copy()
+            c_max = c.copy()
+
+        if abs(qval - qval_prev) / (1 + abs(qval)) < tol:
+            break
+
+    if info is not None:
+        info["qvals"] = qvals
+    return c_max, As_max, Ls_max
+
 def find_robust_loc_and_pc(X, wma, m=None, *, verbose=False):
     c = robust_location(X, wma)
     Xc = X - c
@@ -753,8 +841,8 @@ def find_pc_l1(X, *, a0=None, n_iter=200, tol=1.0e-6, verbose=0):
 #         Ls[j] = L
 #         S1 -= L*np.outer(a, a)
 #     return A, L
-        
-def find_smoothed_pc(X, *, a0=None, tau=1.0, weights=None, n_iter=100, tol=1.0e-4, verbose=0):
+
+def find_smoothed_pc(X, *, a0=None, tau=1.0, weights=None, n_iter=100, tol=1.0e-6, verbose=0):
     N, m = X.shape
     if weights is None:
         S = X.T @ X
@@ -770,7 +858,7 @@ def find_smoothed_pc(X, *, a0=None, tau=1.0, weights=None, n_iter=100, tol=1.0e-
     a, L =  _find_pc(S, a0=a0, n_iter=n_iter, tol=tol, verbose=verbose)
     return a, L
 
-def find_smoothed_pc_all(X0, m=None, tau=1.0, *, weights=None, verbose=False):
+def find_smoothed_pc_all(X0, m=None, tau=1.0, *, weights=None, n_iter=100, tol=1.0e-6, verbose=False):
 
     n = X0.shape[1]
     if m is None:
@@ -783,7 +871,7 @@ def find_smoothed_pc_all(X0, m=None, tau=1.0, *, weights=None, verbose=False):
     
     X = X0
     for i in range(m):
-        a, L = find_smoothed_pc(X, tau=tau, weights=weights, verbose=verbose)
+        a, L = find_smoothed_pc(X, tau=tau, weights=weights, n_iter=n_iter, tol=tol, verbose=verbose)
         # U = project_line(X, a)
         X = project(X, a)
         Ls[i] = L
@@ -897,3 +985,48 @@ def find_rho_pc_all(X0, rho_func, n=None, *, verbose=False, return_us=True):
 #     # and return the re-scaled data, eigenvalues, and eigenvectors
 #     return np.dot(evecs.T, data.T).T, evals, evecs
 
+def find_loc_pc_sv(X, m=None, kind="l2/l2", *, n_iter=200, tol=1.0e-6, verbose=False, q=2):
+    n = X.shape[1]
+    if m is None:
+        m = n
+    elif m > n:
+        raise RuntimeError(f"m={m} greater X.shape[1]={n}")
+
+    if kind == "l2/lq":
+        c, As, Ls = find_loc_and_pc_l2_lq(X, m, q, eps=0, n_iter=n_iter, tol=tol, verbose=verbose)
+    elif kind == "l2/l1":
+        c, As, Ls = find_loc_and_pc_l2_l1(X, m, n_iter=n_iter, tol=tol, verbose=verbose)
+    elif kind == "l1/l2":
+        c, As, Ls = find_loc_and_pc_l1_l2(X, m, n_iter=n_iter, tol=tol, verbose=verbose)
+    elif kind == "fn/l2":
+        c, As, Ls = find_loc_and_pc_fn_l2(X, m, n_iter=n_iter, tol=tol, verbose=verbose)
+    else:
+        c, As, Ls = find_loc_and_pc(X, m, n_iter=n_iter, tol=tol, verbose=verbose)
+
+    return c, As, Ls
+
+def find_pc_all_sv(X, m=None, kind="l2/l2", *, n_iter=200, tol=1.0e-6, verbose=False, q=2, func=None, tau=1.0, eps=0):
+    n = X.shape[1]
+    if m is None:
+        m = n
+    elif m > n:
+        raise RuntimeError(f"m={m} greater X.shape[1]={n}")
+
+    if kind == "l2/lq":
+        As, Ls = find_pc_all_l2_lq(X, m, q, eps=eps, n_iter=n_iter, tol=tol, verbose=verbose)
+    elif kind == "l2/l1":
+        As, Ls = find_pc_all_l2_l1(X, m, n_iter=n_iter, tol=tol, verbose=verbose)
+    elif kind == "l1/l2":
+        As, Ls = find_pc_all_l1_l2(X, m, n_iter=n_iter, tol=tol, verbose=verbose)
+    elif kind == "l1/l1":
+        As, Ls = find_pc_all_l1_l1(X, m, n_iter=n_iter, tol=tol, verbose=verbose)
+    elif kind == "fn/l2":
+        if func is None:
+            func = funcs.SoftAbs_Sqrt(0.001)
+        As, Ls = find_pc_all_fn_l2(X, func, m, n_iter=n_iter, tol=tol, verbose=verbose)
+    elif kind == "l2/sm":
+        As, Ls = find_smoothed_pc_all(X, m, tau=tau, n_iter=n_iter, tol=tol, verbose=verbose)
+    else:
+        As, Ls = find_pc_all(X, m, n_iter=n_iter, tol=tol, verbose=verbose)
+
+    return As, Ls

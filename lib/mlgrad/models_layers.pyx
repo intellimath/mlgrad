@@ -392,7 +392,7 @@ cdef class GeneralModelLayer(ModelLayer):
                 #     grad[k] = mod_j.grad[i] * val_j
                 #     k += 1
 
-            mod_j._gradient_x(X, mod_j.grad_x)
+            mod_j._gradient_x_one(X, mod_j.grad_x)
             inventory.imul_add(self.grad_x, mod_j.grad_x, val_j)
             # for i in range(self.n_input):
             #     grad_in[i] += mod_j.grad_x[i] * val_j
@@ -574,35 +574,34 @@ cdef class SoftMaxNormalizerLayer(ModelLayer):
     cdef void _forward(self, double[::1] X):
         cdef double[::1] output = self.output
         cdef Py_ssize_t j
+        cdef Py_ssize_t n_output = self.n_output
         cdef double x_max
         cdef double v, s
         cdef double scale = self.scale
 
         x_max = inventory._max(&X[0], X.shape[0])
         s = 0
-        for j in range(self.n_output):
+        for j in range(n_output):
             output[j] = v = exp(scale*(X[j] - x_max))
             s += v
-        for j in range(self.n_output):
+        for j in range(n_output):
             output[j] /= s
     #
     cdef void _backward(self, double[::1] X, double[::1] grad_out, double[::1] grad):
         cdef double[::1] grad_x = self.grad_x
         cdef double[::1] output = self.output
         cdef Py_ssize_t j, l, n = self.n_input
-        # cdef double x_max
         cdef double v_l, v_j, s
         cdef double scale = self.scale
 
-        # x_max = inventory._max(&X[0], X.shape[0])
-        inventory.clear(grad_x)
         for j in range(n):
             v_j = output[j]
-            grad_x[j] += scale * v_j * grad_out[j]
+            grad_x[j] = scale * v_j * grad_out[j]
             s = 0
             for l in range(n):
                 v_l = output[l]
-                s += scale * v_l * v_j * grad_out[l]
+                s += v_l * grad_out[l]
+            s *= (scale * v_j)
             grad_x[j] -= s
     #
     def copy(self, bint share):
